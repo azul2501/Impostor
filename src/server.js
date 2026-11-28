@@ -139,6 +139,7 @@ io.on('connection', (socket) => {
   handle('lobby', act((room, id) => room.backToLobby(id)));
   handle('resetScores', act((room, id) => room.resetScores(id)));
   handle('party', ({ action, ...payload }) => act((room, id) => room.partyAction(id, action, payload))());
+  handle('switchGame', ({ game }) => act((room, id) => room.switchGame(id, game))());
   handle('sober', ({ sober }) => act((room, id) => room.setSober(id, sober))());
 
   socket.on('disconnect', () => {

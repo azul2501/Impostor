@@ -488,6 +488,24 @@ class Room {
     for (const p of this.players.values()) p.inRound = false;
   }
 
+  // el anfitrión cambia de juego y a todos los manda directo
+  switchGame(byId, game) {
+    this.requireHost(byId);
+    if (!party.GAMES[game]) fail('Juego no existe');
+    if (this.round && !['lobby', 'result'].includes(this.phase)) fail('Termina la partida del Impostor primero');
+    if (this.phase === 'result') this.applyDelta();
+    this.settings.game = game;
+    this.round = null;
+    this.party = null;
+    for (const p of this.players.values()) p.inRound = false;
+    if (game === 'impostor') {
+      this.phase = 'lobby';
+      return;
+    }
+    this.phase = 'lobby';
+    this.startRound(byId);
+  }
+
   partyAction(id, act, payload) {
     this.getPlayer(id);
     try {

@@ -365,3 +365,50 @@ test('no tomo', () => {
   room.setSober(ids[1], true);
   assert.strictEqual(room.viewFor(ids[0]).players[1].sober, true);
 });
+
+test('más probable: el más votado toma, empates toman todos', () => {
+  const { room, host, ids } = partySetup('masprobable', 4);
+  assert.throws(() => room.partyAction(ids[0], 'vote', { targetId: ids[0] }), /sapo/);
+  room.partyAction(ids[0], 'vote', { targetId: ids[1] });
+  room.partyAction(ids[1], 'vote', { targetId: ids[0] });
+  room.partyAction(ids[2], 'vote', { targetId: ids[1] });
+  assert.strictEqual(room.viewFor(host).party.votes, null);
+  room.partyAction(ids[3], 'vote', { targetId: ids[0] });
+  const v = room.viewFor(host).party;
+  assert.ok(v.revealed);
+  assert.deepStrictEqual(v.losers.sort(), [ids[0], ids[1]].sort());
+  room.partyAction(host, 'next');
+  assert.strictEqual(room.party.revealed, false);
+});
+
+test('mayor o menor: el pozo crece al acertar y se toma al fallar', () => {
+  const { room, host } = partySetup('mayormenor', 3);
+  for (let i = 0; i < 200; i++) {
+    const P = room.party;
+    const pot = P.pot;
+    const prev = P.card.v;
+    const t = P.targetId;
+    // eligir a propósito según la carta para cubrir todos los casos
+    const guess = prev >= 7 ? 'menor' : 'mayor';
+    room.partyAction(t, 'guess', { guess });
+    const L = room.party.last;
+    assert.strictEqual(L.playerId, t);
+    if (L.outcome === 'bien') assert.strictEqual(room.party.pot, pot + 1);
+    else assert.strictEqual(room.party.pot, 1);
+    if (L.outcome === 'mal') assert.strictEqual(L.drinks, pot);
+    if (L.card.v === prev) assert.strictEqual(L.outcome, 'igual');
+    assert.notStrictEqual(room.party.targetId, t);
+  }
+});
+
+test('cambiar de juego en vivo manda a todos al nuevo juego', () => {
+  const { room, host, ids } = partySetup('ruleta', 3);
+  assert.throws(() => room.switchGame(ids[1], 'yonunca'), /anfitrión/);
+  room.switchGame(host, 'yonunca');
+  assert.strictEqual(room.phase, 'party');
+  assert.strictEqual(room.viewFor(ids[2]).party.game, 'yonunca');
+  room.switchGame(host, 'impostor');
+  assert.strictEqual(room.phase, 'lobby');
+  room.startRound(host);
+  assert.throws(() => room.switchGame(host, 'ruleta'), /Impostor/);
+});

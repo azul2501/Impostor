@@ -166,6 +166,8 @@
     ruleta: 'Gira la ruleta: al que le toca, le sale un castigo. Gira el anfitrión o al que le tocó.',
     yonunca: 'Sale una frase. Los que sí lo hicieron, toman. Y todos ven quiénes fueron.',
     verdad: 'Por turnos: verdad o reto. Si no cumples, tomas.',
+    masprobable: 'Sale una pregunta y todos votan por un pata. El más votado toma.',
+    mayormenor: '¿La siguiente carta es mayor o menor? Si fallas, tomas todo el pozo.',
   };
 
   function viewGamePicker() {
@@ -285,8 +287,22 @@
     return `<h2 class="center">${esc(g.name)}</h2>`;
   }
 
+  let showSwitcher = false;
+  function viewSwitcher() {
+    if (!isHost()) return '';
+    if (!showSwitcher) return `<button class="secondary" data-action="toggleSwitcher">Cambiar juego 🔄</button>`;
+    return `<div class="card">
+      <h2>Cambiar a…</h2>
+      <div class="games">${S.games
+        .map((g) => `<button class="${g.id === S.settings.game ? '' : 'secondary'}" data-action="switchGame" data-id="${g.id}">${esc(g.name)}</button>`)
+        .join('')}</div>
+      <button class="ghost" data-action="toggleSwitcher" style="margin-top:8px">Cancelar</button>
+    </div>`;
+  }
+
   function partyFooter() {
-    return `${isHost() ? `<button class="ghost" data-action="endParty">Terminar juego</button>` : ''}
+    return `${viewSwitcher()}
+      ${isHost() ? `<button class="ghost" data-action="endParty">Volver al lobby</button>` : ''}
       <div class="card" style="margin-top:8px">${viewPlayers({ showScore: false })}</div>`;
   }
 
@@ -383,8 +399,99 @@
       ${partyFooter()}`;
   }
 
+  function viewMasProbable() {
+    const P = S.party;
+    let body;
+    if (!P.revealed) {
+      const others = S.players.filter((p) => p.id !== S.me);
+      body = `<div class="votes">${others
+        .map(
+          (p) => `<button data-action="mpVote" data-id="${p.id}" class="${P.myVote === p.id ? 'selected' : ''}">${
+            P.myVote === p.id ? '👉 ' : ''
+          }${esc(p.name)}</button>`
+        )
+        .join('')}</div>
+        <p class="center muted">${P.votedCount}/${P.onlineCount} votaron · los votos se ven al final</p>
+        ${isHost() ? `<button class="secondary" data-action="reveal">Revelar ya</button>` : ''}`;
+    } else {
+      const losers = P.losers.map((id) => `${esc(nameOf(id))}${player(id) && player(id).sober ? ' 💧' : ''}`);
+      const max = Math.max(1, ...Object.values(P.tally));
+      const rows = Object.entries(P.tally)
+        .sort((a, b) => b[1] - a[1])
+        .map(([t, n]) => {
+          const voters = Object.entries(P.votes).filter(([, x]) => x === t).map(([v]) => esc(nameOf(v))).join(', ');
+          return `<li style="display:block"><div class="row"><span class="name">${esc(nameOf(t))}</span><span class="score">${n}</span></div>
+            <div class="bar" style="width:${(n / max) * 100}%"></div><div class="tag">${voters}</div></li>`;
+        })
+        .join('');
+      body = `
+        <div class="card center">
+          ${losers.length ? `<div class="muted">Toma${losers.length > 1 ? 'n' : ''} 🍺</div><div style="font-size:1.5rem;font-weight:900;margin-top:6px">${losers.join(', ')}</div>` : 'Nadie votó 🙄'}
+        </div>
+        ${rows ? `<div class="card"><ul class="players">${rows}</ul></div>` : ''}
+        ${isHost() ? `<button data-action="partyNext">Siguiente ➡️</button>` : `<p class="center muted">${esc(nameOf(S.hostId))} pasa a la siguiente</p>`}`;
+    }
+    return `
+      ${partyHeader()}
+      <div class="secret shown" style="min-height:160px;touch-action:auto"><div class="big" style="font-size:1.5rem">${esc(P.text)}</div></div>
+      ${body}
+      ${partyFooter()}`;
+  }
+
+  const CARD_LABEL = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' };
+  function viewCard(c, small = false) {
+    if (!c) return '';
+    const red = c.suit === '♥' || c.suit === '♦';
+    return `<span class="pcard ${small ? 'small' : ''}" style="color:${red ? '#e63946' : '#111'}">${CARD_LABEL[c.v] || c.v}${c.suit}</span>`;
+  }
+
+  function viewMayorMenor() {
+    const P = S.party;
+    const mine = P.targetId === S.me;
+    let last = '';
+    if (P.last) {
+      const L = P.last;
+      const who = esc(nameOf(L.playerId));
+      const msg = {
+        bien: `✅ ${who} le atinó`,
+        mal: `❌ ${who} falló: toma ${L.drinks} 🍺`,
+        igual: `🟰 ¡Salió igual! Toman todos 🍻`,
+      }[L.outcome];
+      last = `<div class="card center">
+        <div class="tag">${who} dijo ${L.guess === 'mayor' ? '⬆️ mayor' : '⬇️ menor'}</div>
+        <div style="margin:8px 0">${viewCard(L.prev, true)} → ${viewCard(L.card, true)}</div>
+        <div style="font-weight:800;font-size:1.15rem">${msg}</div>
+        ${L.outcome === 'mal' ? soberNote(L.playerId) : ''}
+      </div>`;
+    }
+    return `
+      ${partyHeader()}
+      ${last}
+      <div class="secret shown" style="touch-action:auto">
+        <div class="hint">Carta actual</div>
+        ${viewCard(P.card)}
+        <div class="hint" style="margin-top:6px">Pozo: <b style="color:var(--accent2)">${P.pot} 🍺</b></div>
+      </div>
+      <p class="center" style="font-weight:700">${mine ? 'Te toca 🫵 ¿La siguiente es…?' : `Le toca a ${esc(nameOf(P.targetId))}`}</p>
+      ${
+        mine || isHost()
+          ? `<div class="row">
+              <button data-action="mmGuess" data-id="mayor">⬆️ Mayor</button>
+              <button data-action="mmGuess" data-id="menor">⬇️ Menor</button>
+            </div>`
+          : ''
+      }
+      ${partyFooter()}`;
+  }
+
   function viewParty() {
-    return { ruleta: viewRuleta, yonunca: viewYoNunca, verdad: viewVerdad }[S.party.game]();
+    return {
+      ruleta: viewRuleta,
+      yonunca: viewYoNunca,
+      verdad: viewVerdad,
+      masprobable: viewMasProbable,
+      mayormenor: viewMayorMenor,
+    }[S.party.game]();
   }
 
   // animación de la ruleta: cambia nombres rápido y luego muestra el resultado
@@ -636,6 +743,7 @@
         isHost()
           ? `<button data-action="start">Otra partida 🔁</button>
              <button class="secondary" data-action="lobby">Volver al lobby</button>
+             ${viewSwitcher()}
              ${r.outcome === 'caught' && r.guess ? `<button class="ghost" data-action="acceptGuess">Su respuesta vale (aceptar)</button>` : ''}`
           : `<p class="center muted">Esperando que ${esc(nameOf(S.hostId))} siga…</p>`
       }`;
@@ -777,6 +885,17 @@
     acceptGuess: () => emit('acceptGuess'),
     lobby: () => (S.phase === 'result' || confirmAction('¿Cancelar la partida?')) && emit('lobby'),
     setGame: (id) => emit('settings', { game: id }),
+    toggleSwitcher() {
+      showSwitcher = !showSwitcher;
+      render();
+    },
+    async switchGame(id) {
+      showSwitcher = false;
+      await emit('switchGame', { game: id });
+      render();
+    },
+    mpVote: (id) => emit('party', { action: 'vote', targetId: id }),
+    mmGuess: (id) => emit('party', { action: 'guess', guess: id }),
     spin: () => emit('party', { action: 'spin' }),
     answer: (id) => emit('party', { action: 'answer', yes: id === 'yes' }),
     reveal: () => emit('party', { action: 'reveal' }),

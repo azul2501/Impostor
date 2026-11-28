@@ -8,6 +8,10 @@ En el lobby el anfitrión elige el juego:
 - **🎡 Ruleta chupística** (mín. 2): gira y al que le toca le sale un castigo. Gira el anfitrión o al que le tocó.
 - **🙊 Yo nunca nunca** (mín. 2): los que sí lo hicieron aprietan "Yo sí" y toman. Se revela quiénes fueron.
 - **🔥 Verdad o shot** (mín. 2): por turnos, verdad o reto. Si no cumples, tomas. Niveles suave y picante.
+- **🫵 ¿Quién es más probable?** (mín. 3): todos votan por un pata; el más votado toma (empate: toman todos los empatados).
+- **🃏 Mayor o menor** (mín. 2): adivina si la siguiente carta es mayor o menor. Si aciertas, el pozo sube; si fallas, te tomas el pozo.
+
+El anfitrión puede **cambiar de juego en cualquier momento** (botón 🔄) y a todos les cambia la pantalla al instante. Todos entran con el mismo link de la sala.
 
 Cada jugador puede marcar **💧 Yo no tomo** y cambia los tragos por retos o agua.
 
