@@ -21,6 +21,8 @@ npm start        # http://localhost:3000
 npm test         # pruebas de la lógica del juego
 ```
 
+**Probar solo:** abre `http://localhost:3000` en 3 pestañas o más. En localhost cada pestaña cuenta como un jugador distinto. Con F12 → ícono de celular ves cómo se ve en móvil.
+
 Para probar con celulares en tu misma red WiFi, entra desde el celular a `http://IP-DE-TU-PC:3000`.
 
 ## Subir a Render (gratis)

@@ -19,11 +19,15 @@
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // En localhost cada pestaña es un jugador distinto (para probar solo).
+  // En el celular se guarda en localStorage para sobrevivir si se cierra el navegador.
+  const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const store = IS_LOCAL ? sessionStorage : localStorage;
   const getSession = () => {
-    try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return null; }
+    try { return JSON.parse(store.getItem(SESSION_KEY)); } catch { return null; }
   };
   const setSession = (v) => {
-    try { v ? localStorage.setItem(SESSION_KEY, JSON.stringify(v)) : localStorage.removeItem(SESSION_KEY); } catch {}
+    try { v ? store.setItem(SESSION_KEY, JSON.stringify(v)) : store.removeItem(SESSION_KEY); } catch {}
   };
   const getName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
   const setName = (n) => { try { localStorage.setItem(NAME_KEY, n); } catch {} };
@@ -115,7 +119,7 @@
       <p class="tagline center">¿Quién es el pendejo?</p>
       <div class="card">
         <label for="name">Tu apodo</label>
-        <input id="name" maxlength="16" placeholder="Ej. Chato" value="${esc(getName())}" autocomplete="off" />
+        <input id="name" maxlength="16" placeholder="Ej. Perra" value="${esc(getName())}" autocomplete="off" />
         <label for="code">Código de sala</label>
         <input id="code" class="code" maxlength="4" placeholder="ABCD" value="${esc(code)}" autocomplete="off" />
         <button data-action="join">Entrar a la sala</button>
