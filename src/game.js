@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { CATEGORIES, categoryList, randomCategoryId, pickWord } = require('./words');
+const { CATEGORIES, categoryList, mixList, resolveCategory, isValidChoice, pickWord } = require('./words');
 
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 20;
@@ -68,7 +68,7 @@ class Room {
     this.players = new Map(); // id -> player
     this.hostId = null;
     this.phase = 'lobby'; // lobby | reveal | clues | voting | eliminated | guess | result
-    this.settings = { category: 'random', impostors: 1, hint: true, revealRole: true, lastChance: true };
+    this.settings = { category: 'patas', impostors: 1, hint: true, revealRole: true, lastChance: true };
     this.round = null;
     this.roundNumber = 0;
     this.usedWords = new Set();
@@ -219,7 +219,7 @@ class Room {
     this.requireHost(byId);
     if (this.phase !== 'lobby' && this.phase !== 'result') fail('Espera que termine la partida');
     if (s.category !== undefined) {
-      if (s.category !== 'random' && !CATEGORIES[s.category]) fail('Categoría no existe');
+      if (!isValidChoice(s.category)) fail('Categoría no existe');
       this.settings.category = s.category;
     }
     if (s.impostors !== undefined) {
@@ -270,7 +270,7 @@ class Room {
     if (online.length < MIN_PLAYERS) fail(`Se necesitan al menos ${MIN_PLAYERS} jugadores conectados`);
 
     const numImpostors = Math.min(this.settings.impostors, this.maxImpostorsFor(online.length));
-    const categoryId = this.settings.category === 'random' ? randomCategoryId() : this.settings.category;
+    const categoryId = resolveCategory(this.settings.category);
     const word = pickWord(categoryId, this.usedWords);
 
     for (const p of this.players.values()) p.inRound = p.online;
@@ -533,6 +533,7 @@ class Room {
       maxImpostors: this.maxImpostorsFor(players.filter((p) => p.online).length),
       minPlayers: MIN_PLAYERS,
       categories: categoryList(),
+      mixes: mixList(),
       secret,
       round,
       notice: this.notice,

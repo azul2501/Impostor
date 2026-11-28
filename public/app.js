@@ -167,7 +167,7 @@
     const catName =
       S.settings.category === 'random'
         ? '🎲 Aleatoria'
-        : (S.categories.find((c) => c.id === S.settings.category) || {}).name;
+        : ([...S.mixes, ...S.categories].find((c) => c.id === S.settings.category) || {}).name;
     const impOptions = Array.from({ length: 3 }, (_, i) => i + 1)
       .map((n) => `<option value="${n}" ${S.settings.impostors === n ? 'selected' : ''} ${n > S.maxImpostors ? 'disabled' : ''}>${n}</option>`)
       .join('');
@@ -177,6 +177,7 @@
         <label for="cat">Categoría</label>
         <select id="cat" data-setting="category">
           <option value="random" ${S.settings.category === 'random' ? 'selected' : ''}>🎲 Aleatoria</option>
+          ${S.mixes.map((m) => `<option value="${m.id}" ${S.settings.category === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}
           ${S.categories.map((c) => `<option value="${c.id}" ${S.settings.category === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
         </select>
         <label for="imp">Impostores</label>

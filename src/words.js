@@ -1,5 +1,53 @@
 // Palabras por categoría. Agrega o quita las que quieras.
 const CATEGORIES = {
+  basket: {
+    name: 'Basket',
+    words: [
+      'Triple', 'Doble', 'Tiro libre', 'Rebote', 'Asistencia', 'Tapón', 'Clavada', 'Alley-oop', 'Pick and roll',
+      'Crossover', 'Tablero', 'Aro', 'Red', 'Losa deportiva', 'Zona pintada', 'Línea de tres', 'Falta técnica',
+      'Pasos', 'Doble dribling', 'Base', 'Escolta', 'Alero', 'Pívot', 'Tiempo muerto', 'Bandeja',
+      'Contraataque', 'Defensa en zona', 'Marca personal', 'Buzzer beater', 'Triple doble', 'MVP', 'Draft',
+      'Bocina', 'Reloj de posesión', 'Banca', 'NBA', 'LeBron James', 'Michael Jordan', 'Stephen Curry',
+      'Kobe Bryant', 'Lakers', 'Chicago Bulls', 'Golden State', 'Space Jam', 'Zapatillas de basket',
+      'Pelota de basket', 'Uno contra uno', 'Veintiuno', 'Lanzamiento en suspensión', 'Mano caliente',
+    ],
+  },
+  dota: {
+    name: 'Dota 2',
+    words: [
+      'Pudge', 'Invoker', 'Axe', 'Crystal Maiden', 'Anti-Mage', 'Juggernaut', 'Phantom Assassin', 'Sniper',
+      'Drow Ranger', 'Lion', 'Lina', 'Shadow Fiend', 'Techies', 'Earthshaker', 'Tiny', 'Riki', 'Slark',
+      'Faceless Void', 'Tinker', 'Zeus', 'Windranger', 'Mirana', 'Sven', 'Bristleback', 'Meepo', 'Rubick',
+      'Io', 'Storm Spirit', 'Ogre Magi', 'Witch Doctor', 'Spectre', 'Medusa', 'Legion Commander',
+      'Blink Dagger', 'Black King Bar', 'Aghanim', 'Divine Rapier', 'Tango', 'Ward', 'Smoke', 'Pergamino de TP',
+      'Roshan', 'Aegis', 'Courier', 'Rampage', 'Ancient', 'Barracas', 'Farmear', 'Gankear', 'Stackear',
+      'Last hit', 'Denegar', 'Feeder', 'Mid', 'Carry', 'Support', 'The International', 'Rosh pit', 'Buyback',
+    ],
+  },
+  situaciones: {
+    name: 'Situaciones',
+    words: [
+      'Cine', 'Chocolatada', 'Navidad', 'Película de terror', 'Casa de un amigo', 'Metropolitano', 'Tren', 'Bus',
+      'Lugar laboral', 'Batalla de TikTok', 'Matrimonio', 'Quinceañero', 'Velorio', 'Baby shower', 'Año Nuevo',
+      'Fiesta de promo', 'Pollada', 'Parrillada', 'Playa en verano', 'Hospital', 'Comisaría', 'Discoteca',
+      'Karaoke', 'Gimnasio', 'Cabina de internet', 'Concierto', 'Aeropuerto', 'Supermercado', 'Mercado',
+      'Peluquería', 'Banco', 'Universidad', 'Examen final', 'Primera cita', 'Entrevista de trabajo', 'Mudanza',
+      'Corte de luz', 'Cumpleaños sorpresa', 'Halloween', 'Fiestas Patrias', 'Misa', 'Colectivo', 'Juerga en la azotea',
+      'Viaje a provincia', 'Campamento', 'Pichanga del domingo', 'Ascensor', 'Reunión por Zoom', 'Partido de basket',
+      'Torneo de Dota', 'Fila del banco', 'Taxi a las 3 a. m.',
+    ],
+  },
+  internet: {
+    name: 'Internet y TikTok',
+    words: [
+      'Live', 'Stream', 'Twitch', 'Kick', 'Donación', 'Meme', 'Sticker de WhatsApp', 'Grupo de WhatsApp',
+      'Audio de 5 minutos', 'Estado de WhatsApp', 'Historia de Instagram', 'Reel', 'Influencer', 'Filtro', 'Trend',
+      'Baile viral', 'Clip', 'Funa', 'Spam', 'Bot', 'Hacker', 'Contraseña del wifi', 'Netflix compartido',
+      'Spotify', 'Discord', 'Steam', 'Lag', 'Ping', 'Rage quit', 'AFK', 'GG', 'Noob', 'Pro player',
+      'Captura de pantalla', 'Visto sin responder', 'Doble check azul', 'Emoji', 'Selfie', 'Batalla de TikTok',
+      'Regalo en el live', 'Subtítulos automáticos', 'Comentario fijado', 'Cuenta fake', 'Cancelado',
+    ],
+  },
   comida: {
     name: 'Comida peruana',
     words: [
@@ -101,13 +149,27 @@ const CATEGORIES = {
   },
 };
 
+// Mezclas: opciones que eligen al azar entre varias categorías
+const MIXES = {
+  patas: { name: '🏀 Mix de los patas', categories: ['basket', 'dota', 'situaciones', 'internet'] },
+};
+
 function categoryList() {
   return Object.entries(CATEGORIES).map(([id, c]) => ({ id, name: c.name }));
 }
 
-function randomCategoryId() {
-  const ids = Object.keys(CATEGORIES);
-  return ids[Math.floor(Math.random() * ids.length)];
+function mixList() {
+  return Object.entries(MIXES).map(([id, m]) => ({ id, name: m.name }));
+}
+
+// acepta 'random', un id de mezcla o un id de categoría; devuelve una categoría concreta
+function resolveCategory(choice) {
+  const pool = choice === 'random' ? Object.keys(CATEGORIES) : MIXES[choice] ? MIXES[choice].categories : [choice];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function isValidChoice(choice) {
+  return choice === 'random' || !!MIXES[choice] || !!CATEGORIES[choice];
 }
 
 // usedSet: Set de palabras ya usadas en la sala. Si se acaban, se reinicia esa categoría.
@@ -124,4 +186,4 @@ function pickWord(categoryId, usedSet) {
   return word;
 }
 
-module.exports = { CATEGORIES, categoryList, randomCategoryId, pickWord };
+module.exports = { CATEGORIES, MIXES, categoryList, mixList, resolveCategory, isValidChoice, pickWord };
