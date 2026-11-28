@@ -7,11 +7,15 @@ Juego de fiesta para jugar con los patas, cada uno desde su celular. 100% gratis
 1. Uno crea la sala y comparte el código (o el link).
 2. Todos entran con su apodo (mínimo 3).
 3. A cada uno le llega una palabra secreta... menos al impostor.
-4. Por turnos, cada uno dice **una palabra** relacionada en voz alta.
-5. Votan en el celular quién es el pendejo.
-6. Si agarran al impostor, este tiene una última chance: si adivina la palabra, igual gana.
+4. **Vuelta de pistas:** por turnos, cada uno dice una palabra relacionada en voz alta.
+5. **Votación:** el más votado sale. Si hay empate, no sale nadie.
+6. Se repite (misma palabra) hasta que:
+   - **Ganan los inocentes:** botan a todos los impostores. Si está activada la *última chance*, el último impostor botado puede adivinar la palabra y si le atina, gana él.
+   - **Gana el impostor:** quedan tantos impostores como inocentes (ej. 1 contra 1).
 
-**Puntos:** si agarran al impostor, +1 a cada uno que votó bien. Si gana el impostor, +2 (o +3 si lo agarraron y adivinó).
+Los botados se quedan mirando pero ya no votan. El anfitrión elige si se revela o no si el botado era impostor.
+
+**Puntos:** si ganan los inocentes, +1 a cada inocente. Si gana el impostor, +2 (o +3 si lo agarraron y adivinó).
 
 ## Correr en tu compu
 

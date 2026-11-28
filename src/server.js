@@ -132,6 +132,7 @@ io.on('connection', (socket) => {
   handle('startVoting', act((room, id) => room.startVoting(id)));
   handle('vote', ({ targetId }) => act((room, id) => room.vote(id, targetId))());
   handle('closeVoting', act((room, id) => room.closeVoting(id)));
+  handle('nextTurn', act((room, id) => room.nextTurn(id)));
   handle('guess', ({ text }) => act((room, id) => room.submitGuess(id, text))());
   handle('skipGuess', act((room, id) => room.skipGuess(id)));
   handle('acceptGuess', act((room, id) => room.acceptGuess(id)));

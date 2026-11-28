@@ -61,6 +61,8 @@
   const nameOf = (id) => (player(id) ? player(id).name : '¿?');
   const isHost = () => S && S.hostId === S.me;
   const me = () => player(S.me);
+  const amDead = () => S.round && me().inRound && !me().alive;
+  const deadBanner = () => (amDead() ? `<div class="notice">💀 Ya te botaron. Solo miras, no votas.</div>` : '');
 
   // ---------- frases para palteados ----------
   const ROASTS = {
@@ -76,16 +78,20 @@
       'Calabaza pero con suerte.',
       'Le salió la jugada al muy pendejo.',
     ],
-    innocent: [
-      'Botaron a un inocente. ¡Qué grupo más manya! 🤦',
-      'El impostor se está muriendo de risa.',
-      'Pobre causa, lo botaron por las puras.',
+    survived: [
+      'El impostor los paseó a todos. 😈',
       'Detectives de Gamarra, ustedes.',
+      'Qué grupo más manya, ¡los floreó bonito!',
+      'Se botaron entre ustedes solitos. 🤦',
     ],
-    tie: [
-      'Empate. Nadie sale y el impostor se va campante.',
-      'Ni para ponerse de acuerdo sirven, causas.',
+    elimInnocent: [
+      'Era inocente. El impostor se está muriendo de risa.',
+      'Pobre causa, lo botaron por las puras.',
+      'Bien hecho, genios. 👏',
     ],
+    elimImpostor: ['¡Cayó uno! Pero todavía hay otro suelto. 👀', 'Uno menos. Ojo que queda otro pendejo.'],
+    elimUnknown: ['¿Era o no era? 🤐 Sigan jugando.', 'Nadie sabe si le atinaron. 🤐'],
+    tie: ['Empate. Nadie sale, siguen palteados.', 'Ni para ponerse de acuerdo sirven, causas.'],
   };
   const roastFor = (outcome, n) => {
     const list = ROASTS[outcome] || [''];
@@ -142,7 +148,7 @@
             : '';
         return `<li>
           <span class="dot ${p.online ? '' : 'off'}"></span>
-          <span class="name">${esc(p.name)}${host}${you}</span>
+          <span class="name">${S.round && p.inRound && !p.alive ? '💀 ' : ''}${esc(p.name)}${host}${you}</span>
           ${st}
           ${showScore ? `<span class="score">${p.score}</span>` : ''}
           ${tools}
@@ -178,11 +184,21 @@
         <div class="toggle">
           <span>El impostor ve la categoría</span>
           <input type="checkbox" data-setting="hint" ${S.settings.hint ? 'checked' : ''} />
+        </div>
+        <div class="toggle">
+          <span>Revelar si el botado era impostor</span>
+          <input type="checkbox" data-setting="revealRole" ${S.settings.revealRole ? 'checked' : ''} />
+        </div>
+        <div class="toggle">
+          <span>Última chance: el impostor atrapado adivina</span>
+          <input type="checkbox" data-setting="lastChance" ${S.settings.lastChance ? 'checked' : ''} />
         </div>`
       : `
         <p style="margin:0 0 6px">Categoría: <b>${esc(catName)}</b></p>
         <p style="margin:0 0 6px">Impostores: <b>${S.settings.impostors}</b></p>
-        <p style="margin:0">Pista de categoría al impostor: <b>${S.settings.hint ? 'Sí' : 'No'}</b></p>`;
+        <p style="margin:0 0 6px">Pista de categoría al impostor: <b>${S.settings.hint ? 'Sí' : 'No'}</b></p>
+        <p style="margin:0 0 6px">Revelar rol del botado: <b>${S.settings.revealRole ? 'Sí' : 'No'}</b></p>
+        <p style="margin:0">Última chance del impostor: <b>${S.settings.lastChance ? 'Sí' : 'No'}</b></p>`;
 
     return `
       ${viewNotice()}
@@ -236,15 +252,15 @@
     return `
       <div class="card center">
         <div class="spinner">👀</div>
-        <h2>Ronda en curso</h2>
-        <p class="muted">Entras en la siguiente ronda. Mientras, mira cómo se palteán.</p>
+        <h2>Partida en curso</h2>
+        <p class="muted">Entras en la siguiente partida. Mientras, mira cómo se palteán.</p>
       </div>
       <div class="card">${viewPlayers()}</div>
       <button class="ghost" data-action="leave">Salir de la sala</button>`;
   }
 
   function hostCancel() {
-    return isHost() ? `<button class="ghost" data-action="lobby">Cancelar ronda</button>` : '';
+    return isHost() ? `<button class="ghost" data-action="lobby">Cancelar partida</button>` : '';
   }
 
   function viewReveal() {
@@ -253,7 +269,7 @@
     const inRound = S.players.filter((p) => p.inRound);
     const readyCount = inRound.filter((p) => p.ready).length;
     return `
-      <h2 class="center">Ronda ${r.number}</h2>
+      <h2 class="center">Partida ${r.number}</h2>
       ${viewSecret()}
       ${
         ready
@@ -273,7 +289,8 @@
   function viewClues() {
     const r = S.round;
     return `
-      <h2 class="center">Den sus pistas 🗣️</h2>
+      <h2 class="center">Vuelta ${r.turn} · Den sus pistas 🗣️</h2>
+      ${deadBanner()}
       <p class="center muted" style="margin-top:-6px">Una palabra cada uno, en este orden:</p>
       <div class="card">
         <ol class="order">${r.order.map((id) => `<li>${esc(nameOf(id))}${id === S.me ? ' (tú)' : ''}</li>`).join('')}</ol>
@@ -289,11 +306,10 @@
 
   function viewVoting() {
     const r = S.round;
-    const candidates = S.players.filter((p) => p.inRound && p.id !== S.me);
-    return `
-      <h2 class="center">¿Quién es el pendejo? 🫵</h2>
-      <p class="center muted" style="margin-top:-6px">${r.votesCount}/${r.activeCount} votaron · puedes cambiar tu voto</p>
-      <div class="votes">
+    const candidates = S.players.filter((p) => p.inRound && p.alive && p.id !== S.me);
+    const list = amDead()
+      ? ''
+      : `<div class="votes">
         ${candidates
           .map(
             (p) => `<button data-action="vote" data-id="${p.id}" class="${r.myVote === p.id ? 'selected' : ''}">
@@ -301,8 +317,68 @@
             </button>`
           )
           .join('')}
-      </div>
+      </div>`;
+    return `
+      <h2 class="center">Vuelta ${r.turn} · ¿Quién es el pendejo? 🫵</h2>
+      ${deadBanner()}
+      <p class="center muted" style="margin-top:-6px">${r.votesCount}/${r.activeCount} votaron${amDead() ? '' : ' · puedes cambiar tu voto'}</p>
+      ${list}
+      <p class="center muted small">El más votado sale. Si hay empate, no sale nadie.</p>
       ${isHost() ? `<button class="secondary" data-action="closeVoting">Cerrar votación</button>` : ''}
+      ${hostCancel()}`;
+  }
+
+  function viewTally(last) {
+    const maxVotes = Math.max(1, ...Object.values(last.tally));
+    const rows = Object.entries(last.tally)
+      .sort((a, b) => b[1] - a[1])
+      .map(([target, n]) => {
+        const voters = Object.entries(last.votes).filter(([, t]) => t === target).map(([v]) => esc(nameOf(v))).join(', ');
+        return `<li style="display:block">
+          <div class="row"><span class="name">${esc(nameOf(target))}</span><span class="score">${n}</span></div>
+          <div class="bar" style="width:${(n / maxVotes) * 100}%"></div>
+          <div class="tag">${voters}</div>
+        </li>`;
+      })
+      .join('');
+    return rows ? `<ul class="players">${rows}</ul>` : '<p class="muted">Nadie votó 🙄</p>';
+  }
+
+  function viewEliminated() {
+    const r = S.round;
+    const last = r.last;
+    let headline, roastKey;
+    if (last.tie) {
+      headline = 'Empate 🤝 No sale nadie';
+      roastKey = 'tie';
+    } else {
+      headline = `Botaron a ${esc(nameOf(last.id))}`;
+      roastKey = last.wasImpostor === undefined ? 'elimUnknown' : last.wasImpostor ? 'elimImpostor' : 'elimInnocent';
+    }
+    const role =
+      last.tie || last.wasImpostor === undefined
+        ? ''
+        : last.wasImpostor
+        ? `<p class="center" style="font-size:1.3rem;font-weight:800;margin:0">¡Era impostor! 😈</p>`
+        : `<p class="center" style="font-size:1.3rem;font-weight:800;margin:0">Era inocente 😇</p>`;
+    const alive = S.players.filter((p) => p.inRound && p.alive).length;
+    return `
+      <div class="headline">${headline}</div>
+      ${role}
+      <p class="roast">${esc(roastFor(roastKey, r.number + r.turn))}</p>
+      <div class="card">
+        <h2>Votos de la vuelta ${last.turn}</h2>
+        ${viewTally(last)}
+      </div>
+      <div class="card">
+        <h2>Siguen en juego (${alive})</h2>
+        ${viewPlayers({ showScore: false })}
+      </div>
+      ${
+        isHost()
+          ? `<button data-action="nextTurn">Siguiente vuelta ➡️</button>`
+          : `<p class="center muted">Esperando que ${esc(nameOf(S.hostId))} siga…</p>`
+      }
       ${hostCancel()}`;
   }
 
@@ -333,22 +409,15 @@
     const sub = {
       caught: '',
       guessed: `Lo agarraron, pero adivinó la palabra${r.accepted ? ' (aceptada por el anfitrión)' : ''}`,
-      innocent: `Botaron a ${esc(nameOf(r.expelledId))}, que era inocente`,
-      tie: 'Empate en la votación, nadie sale',
+      survived: 'Quedaron tantos impostores como inocentes',
     }[r.outcome];
     const impNames = r.impostorIds.map((id) => esc(nameOf(id))).join(', ');
-    const maxVotes = Math.max(1, ...Object.values(r.tally));
 
-    const tallyRows = Object.entries(r.tally)
-      .sort((a, b) => b[1] - a[1])
-      .map(([target, n]) => {
-        const voters = Object.entries(r.votes).filter(([, t]) => t === target).map(([v]) => esc(nameOf(v))).join(', ');
-        return `<li style="display:block">
-          <div class="row"><span class="name">${esc(nameOf(target))}${r.impostorIds.includes(target) ? ' 😈' : ''}</span><span class="score">${n}</span></div>
-          <div class="bar" style="width:${(n / maxVotes) * 100}%"></div>
-          <div class="tag">${voters}</div>
-        </li>`;
-      })
+    const history = r.history
+      .map(
+        (h) => `<li><span class="tag" style="min-width:64px">Vuelta ${h.turn}</span>
+          <span class="name">${h.id ? `${esc(nameOf(h.id))} ${h.wasImpostor ? '😈' : '😇'}` : 'Empate, nadie salió'}</span></li>`
+      )
       .join('');
 
     const board = S.players
@@ -371,24 +440,21 @@
         <p class="center muted small" style="margin:0">${esc(r.category)} · ${r.impostorIds.length > 1 ? 'Impostores' : 'Impostor'}: ${impNames}</p>
         ${r.guess ? `<p class="center small" style="margin:8px 0 0">El impostor dijo: <b>"${esc(r.guess)}"</b></p>` : ''}
       </div>
-      <div class="card">
-        <h2>Votos</h2>
-        ${tallyRows ? `<ul class="players">${tallyRows}</ul>` : '<p class="muted">Nadie votó 🙄</p>'}
-      </div>
+      ${history ? `<div class="card"><h2>Quién salió</h2><ul class="players">${history}</ul></div>` : ''}
+      ${r.last ? `<div class="card"><h2>Última votación</h2>${viewTally(r.last)}</div>` : ''}
       <div class="card">
         <h2>Puntos</h2>
         <ul class="players">${board}</ul>
       </div>
       ${
         isHost()
-          ? `<button data-action="start">Otra ronda 🔁</button>
+          ? `<button data-action="start">Otra partida 🔁</button>
              <button class="secondary" data-action="lobby">Volver al lobby</button>
              ${r.outcome === 'caught' && r.guess ? `<button class="ghost" data-action="acceptGuess">Su respuesta vale (aceptar)</button>` : ''}`
           : `<p class="center muted">Esperando que ${esc(nameOf(S.hostId))} siga…</p>`
       }`;
   }
 
-  // ---------- render ----------
   function render() {
     // conservar lo que estabas escribiendo
     const saved = {};
@@ -406,6 +472,7 @@
         reveal: viewReveal,
         clues: viewClues,
         voting: viewVoting,
+        eliminated: viewEliminated,
         guess: viewGuess,
         result: viewResult,
       }[S.phase]();
@@ -513,6 +580,7 @@
     startVoting: () => emit('startVoting'),
     vote: (id) => emit('vote', { targetId: id }),
     closeVoting: () => emit('closeVoting'),
+    nextTurn: () => emit('nextTurn'),
     guess() {
       const text = (document.getElementById('guess').value || '').trim();
       if (!text) return toast('Escribe algo, pe');
@@ -520,7 +588,7 @@
     },
     skipGuess: () => emit('skipGuess'),
     acceptGuess: () => emit('acceptGuess'),
-    lobby: () => (S.phase === 'result' || confirmAction('¿Cancelar la ronda?')) && emit('lobby'),
+    lobby: () => (S.phase === 'result' || confirmAction('¿Cancelar la partida?')) && emit('lobby'),
     resetScores: () => confirmAction('¿Poner todos los puntos en 0?') && emit('resetScores'),
   };
 

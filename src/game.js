@@ -67,8 +67,8 @@ class Room {
     this.timers = timers;
     this.players = new Map(); // id -> player
     this.hostId = null;
-    this.phase = 'lobby'; // lobby | reveal | clues | voting | guess | result
-    this.settings = { category: 'random', impostors: 1, hint: true };
+    this.phase = 'lobby'; // lobby | reveal | clues | voting | eliminated | guess | result
+    this.settings = { category: 'random', impostors: 1, hint: true, revealRole: true, lastChance: true };
     this.round = null;
     this.roundNumber = 0;
     this.usedWords = new Set();
@@ -180,26 +180,21 @@ class Room {
 
     const r = this.round;
     if (r && p.inRound && this.phase !== 'lobby' && this.phase !== 'result') {
-      if (r.impostorIds.includes(id)) {
-        // se fue un impostor: se cancela la ronda
+      if (r.impostorIds.includes(id) && r.alive.has(id)) {
+        // se fue un impostor que seguía en juego: se cancela la partida
         this.round = null;
         this.phase = 'lobby';
         for (const q of this.players.values()) q.inRound = false;
-        this.notice = `${p.name} era el impostor y se fue. Ronda cancelada.`;
+        this.notice = `${p.name} era el impostor y se fue. Partida cancelada.`;
         return;
       }
+      r.alive.delete(id);
       r.order = r.order.filter((x) => x !== id);
       r.ready.delete(id);
       delete r.votes[id];
       for (const [voter, target] of Object.entries(r.votes)) if (target === id) delete r.votes[voter];
-      if (this.inRoundIds().length < MIN_PLAYERS) {
-        this.round = null;
-        this.phase = 'lobby';
-        for (const q of this.players.values()) q.inRound = false;
-        this.notice = 'Quedan muy pocos jugadores. Ronda cancelada.';
-        return;
-      }
-      this.checkProgress();
+      if (this.phase === 'guess' && r.expelledId === id) this.finish('caught');
+      else if (this.phase !== 'guess' && !this.checkWin(null)) this.checkProgress();
     }
     this.touch();
   }
@@ -222,7 +217,7 @@ class Room {
   // ---------- configuración ----------
   updateSettings(byId, s = {}) {
     this.requireHost(byId);
-    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Espera que termine la ronda');
+    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Espera que termine la partida');
     if (s.category !== undefined) {
       if (s.category !== 'random' && !CATEGORIES[s.category]) fail('Categoría no existe');
       this.settings.category = s.category;
@@ -232,27 +227,43 @@ class Room {
       if (!(n >= 1 && n <= 3)) fail('Impostores: entre 1 y 3');
       this.settings.impostors = n;
     }
-    if (s.hint !== undefined) this.settings.hint = !!s.hint;
+    for (const k of ['hint', 'revealRole', 'lastChance']) if (s[k] !== undefined) this.settings[k] = !!s[k];
     this.touch();
   }
 
+  // con N jugadores, los impostores tienen que ser menos que los inocentes
   maxImpostorsFor(n) {
     return Math.max(1, Math.floor((n - 1) / 2));
   }
 
-  // ---------- ronda ----------
+  // ---------- partida ----------
   inRoundIds() {
     return [...this.players.values()].filter((p) => p.inRound).map((p) => p.id);
   }
 
+  isAlive(id) {
+    return !!(this.round && this.round.alive.has(id));
+  }
+
   activeIds() {
-    // jugadores de la ronda que están conectados (los que cuentan para avanzar)
-    return [...this.players.values()].filter((p) => p.inRound && p.online).map((p) => p.id);
+    // vivos y conectados: los que cuentan para avanzar
+    return [...this.players.values()].filter((p) => p.inRound && p.online && this.isAlive(p.id)).map((p) => p.id);
+  }
+
+  makeOrder() {
+    const r = this.round;
+    const order = shuffle([...r.alive]);
+    // que el impostor no empiece dando la pista
+    if (r.impostorIds.includes(order[0])) {
+      const i = order.findIndex((x) => !r.impostorIds.includes(x));
+      if (i > 0) [order[0], order[i]] = [order[i], order[0]];
+    }
+    return order;
   }
 
   startRound(byId) {
     this.requireHost(byId);
-    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Ya hay una ronda en curso');
+    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Ya hay una partida en curso');
     if (this.phase === 'result') this.applyDelta();
 
     const online = [...this.players.values()].filter((p) => p.online);
@@ -264,30 +275,27 @@ class Room {
 
     for (const p of this.players.values()) p.inRound = p.online;
     const ids = online.map((p) => p.id);
-    const impostorIds = shuffle(ids).slice(0, numImpostors);
-    let order = shuffle(ids);
-    // que el impostor no empiece dando la pista (sería muy difícil)
-    if (impostorIds.includes(order[0])) {
-      const firstInnocent = order.findIndex((x) => !impostorIds.includes(x));
-      [order[0], order[firstInnocent]] = [order[firstInnocent], order[0]];
-    }
 
     this.roundNumber++;
     this.round = {
       number: this.roundNumber,
       categoryId,
       word,
-      impostorIds,
-      order,
+      impostorIds: shuffle(ids).slice(0, numImpostors),
+      alive: new Set(ids),
+      turn: 1, // vuelta de pistas + votación
+      order: [],
       ready: new Set(),
       votes: {},
+      last: null, // resultado de la última votación
+      history: [], // [{turn, id|null, wasImpostor}]
       expelledId: null,
-      tie: false,
       guess: null,
       outcome: null,
       delta: {},
       accepted: false,
     };
+    this.round.order = this.makeOrder();
     this.phase = 'reveal';
     this.notice = null;
     this.touch();
@@ -296,7 +304,7 @@ class Room {
   setReady(id) {
     if (this.phase !== 'reveal') return;
     const p = this.getPlayer(id);
-    if (!p.inRound) fail('Estás mirando esta ronda');
+    if (!p.inRound) fail('Estás mirando esta partida');
     this.round.ready.add(id);
     this.checkProgress();
   }
@@ -310,15 +318,29 @@ class Room {
   startVoting(byId) {
     this.requireHost(byId);
     if (this.phase !== 'clues' && this.phase !== 'reveal') fail('No se puede ahora');
+    this.round.votes = {};
     this.phase = 'voting';
+  }
+
+  // después de una eliminación (o empate), otra vuelta de pistas
+  nextTurn(byId) {
+    this.requireHost(byId);
+    if (this.phase !== 'eliminated') fail('No se puede ahora');
+    const r = this.round;
+    r.turn++;
+    r.votes = {};
+    r.last = null;
+    r.order = this.makeOrder();
+    this.phase = 'clues';
+    this.touch();
   }
 
   vote(id, targetId) {
     if (this.phase !== 'voting') fail('No es momento de votar');
     const p = this.getPlayer(id);
-    if (!p.inRound) fail('Estás mirando esta ronda');
-    const t = this.players.get(targetId);
-    if (!t || !t.inRound) fail('Ese jugador no está en la ronda');
+    if (!p.inRound) fail('Estás mirando esta partida');
+    if (!this.isAlive(id)) fail('Ya te botaron, solo miras 💀');
+    if (!this.isAlive(targetId)) fail('Ese jugador ya no está en juego');
     if (targetId === id) fail('No puedes votar por ti mismo, sapo');
     this.round.votes[id] = targetId;
     this.checkProgress();
@@ -330,7 +352,6 @@ class Room {
     this.resolveVotes();
   }
 
-  // avanza solo cuando todos los conectados ya hicieron su parte
   checkProgress() {
     const active = this.activeIds();
     if (!this.round || active.length === 0) return;
@@ -351,18 +372,37 @@ class Room {
     const r = this.round;
     const counts = this.tally();
     const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-    if (entries.length === 0 || (entries.length > 1 && entries[0][1] === entries[1][1])) {
-      r.tie = true;
-      r.expelledId = null;
-      this.finish('tie');
-      return;
+    const tie = entries.length === 0 || (entries.length > 1 && entries[0][1] === entries[1][1]);
+    const id = tie ? null : entries[0][0];
+    const wasImpostor = !!id && r.impostorIds.includes(id);
+
+    r.last = { turn: r.turn, id, tie, wasImpostor, votes: { ...r.votes }, tally: counts };
+    r.history.push({ turn: r.turn, id, wasImpostor });
+    if (id) r.alive.delete(id);
+
+    if (!this.checkWin(id)) this.phase = 'eliminated';
+    this.touch();
+  }
+
+  // revisa si terminó la partida. lastId = el que acaban de botar (si hubo)
+  checkWin(lastId) {
+    const r = this.round;
+    const impAlive = r.impostorIds.filter((x) => r.alive.has(x)).length;
+    const innAlive = r.alive.size - impAlive;
+    if (impAlive === 0) {
+      if (this.settings.lastChance && lastId && r.impostorIds.includes(lastId)) {
+        r.expelledId = lastId;
+        this.phase = 'guess';
+      } else {
+        this.finish('caught');
+      }
+      return true;
     }
-    r.expelledId = entries[0][0];
-    if (r.impostorIds.includes(r.expelledId)) {
-      this.phase = 'guess';
-    } else {
-      this.finish('innocent');
+    if (impAlive >= innAlive) {
+      this.finish('survived');
+      return true;
     }
+    return false;
   }
 
   submitGuess(id, text) {
@@ -380,7 +420,6 @@ class Room {
     this.finish('caught');
   }
 
-  // el anfitrión puede dar por buena una respuesta (por si escribió raro)
   acceptGuess(byId) {
     this.requireHost(byId);
     if (this.phase !== 'result' || this.round.outcome !== 'caught' || !this.round.guess) fail('No hay respuesta que aceptar');
@@ -388,17 +427,15 @@ class Room {
     this.finish('guessed');
   }
 
-  // outcome: caught (gana el grupo) | guessed | innocent | tie (gana el impostor)
+  // outcome: caught (ganan inocentes) | guessed | survived (ganan impostores)
   finish(outcome) {
     const r = this.round;
     r.outcome = outcome;
     r.delta = {};
     if (outcome === 'caught') {
-      for (const id of r.order) {
-        if (!r.impostorIds.includes(id) && r.impostorIds.includes(r.votes[id])) r.delta[id] = 1;
-      }
+      for (const id of this.inRoundIds()) if (!r.impostorIds.includes(id)) r.delta[id] = 1;
     } else {
-      for (const id of r.impostorIds) r.delta[id] = 2;
+      for (const id of r.impostorIds) if (this.players.has(id)) r.delta[id] = 2;
       if (outcome === 'guessed' && r.expelledId) r.delta[r.expelledId] = 3;
     }
     this.phase = 'result';
@@ -417,7 +454,7 @@ class Room {
   backToLobby(byId) {
     this.requireHost(byId);
     if (this.phase === 'result') this.applyDelta();
-    else if (this.phase !== 'lobby') this.notice = 'El anfitrión canceló la ronda.';
+    else if (this.phase !== 'lobby') this.notice = 'El anfitrión canceló la partida.';
     this.phase = 'lobby';
     this.round = null;
     for (const p of this.players.values()) p.inRound = false;
@@ -434,6 +471,7 @@ class Room {
     const me = this.players.get(id);
     const r = this.round;
     const inResult = this.phase === 'result';
+    const showRoles = inResult || this.settings.revealRole;
     const players = [...this.players.values()]
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .map((p) => ({
@@ -442,6 +480,7 @@ class Room {
         online: p.online,
         score: p.score,
         inRound: p.inRound,
+        alive: this.isAlive(p.id),
         ready: !!(r && r.ready.has(p.id)),
         voted: !!(r && r.votes[p.id]),
       }));
@@ -454,24 +493,28 @@ class Room {
       else secret = { role: 'player', word: r.word, category: CATEGORIES[r.categoryId].name };
     }
 
+    const hideRole = (e) => (e && !showRoles ? { ...e, wasImpostor: undefined } : e);
+
     let round = null;
     if (r) {
       round = {
         number: r.number,
-        order: r.order,
+        turn: r.turn,
+        order: r.order.filter((x) => r.alive.has(x)),
         votesCount: Object.keys(r.votes).length,
         activeCount: this.activeIds().length,
         myVote: r.votes[id] || null,
+        impostorsLeft: r.impostorIds.filter((x) => r.alive.has(x)).length,
+        last: this.phase === 'eliminated' || this.phase === 'guess' || inResult ? hideRole(r.last) : null,
+        history: r.history.map(hideRole),
         expelledId: this.phase === 'guess' || inResult ? r.expelledId : null,
       };
+      if (!showRoles) delete round.impostorsLeft;
       if (inResult) {
         Object.assign(round, {
           word: r.word,
           category: CATEGORIES[r.categoryId].name,
           impostorIds: r.impostorIds,
-          votes: r.votes,
-          tally: this.tally(),
-          tie: r.tie,
           guess: r.guess,
           outcome: r.outcome,
           accepted: r.accepted,
