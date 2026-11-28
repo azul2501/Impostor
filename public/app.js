@@ -148,7 +148,7 @@
             : '';
         return `<li>
           <span class="dot ${p.online ? '' : 'off'}"></span>
-          <span class="name">${S.round && p.inRound && !p.alive ? '💀 ' : ''}${esc(p.name)}${host}${you}</span>
+          <span class="name">${S.round && p.inRound && !p.alive ? '💀 ' : ''}${esc(p.name)}${host}${you}${p.sober ? ' 💧' : ''}</span>
           ${st}
           ${showScore ? `<span class="score">${p.score}</span>` : ''}
           ${tools}
@@ -159,6 +159,35 @@
 
   function viewNotice() {
     return S.notice ? `<div class="notice">${esc(S.notice)}</div>` : '';
+  }
+
+  const GAME_INFO = {
+    impostor: 'Todos tienen la palabra menos el impostor. Den pistas y boten al pendejo.',
+    ruleta: 'Gira la ruleta: al que le toca, le sale un castigo. Gira el anfitrión o al que le tocó.',
+    yonunca: 'Sale una frase. Los que sí lo hicieron, toman. Y todos ven quiénes fueron.',
+    verdad: 'Por turnos: verdad o reto. Si no cumples, tomas.',
+  };
+
+  function viewGamePicker() {
+    const cur = S.settings.game;
+    if (!isHost()) {
+      const g = S.games.find((x) => x.id === cur);
+      return `<div class="card"><h2>${esc(g.name)}</h2><p class="muted" style="margin:0">${esc(GAME_INFO[cur])}</p></div>`;
+    }
+    return `<div class="card">
+      <h2>¿A qué jugamos?</h2>
+      <div class="games">${S.games
+        .map((g) => `<button class="${g.id === cur ? '' : 'secondary'}" data-action="setGame" data-id="${g.id}">${esc(g.name)}</button>`)
+        .join('')}</div>
+      <p class="muted small" style="margin:4px 0 0">${esc(GAME_INFO[cur])}</p>
+    </div>`;
+  }
+
+  function viewSober() {
+    return `<div class="card toggle" style="margin-bottom:14px">
+      <span>💧 Yo no tomo <span class="tag">(cambio tragos por retos o agua)</span></span>
+      <input type="checkbox" data-sober="1" ${me().sober ? 'checked' : ''} />
+    </div>`;
   }
 
   function viewLobby() {
@@ -212,10 +241,10 @@
         <h2>Jugadores (${online})</h2>
         ${viewPlayers({ hostTools: true })}
       </div>
-      <div class="card">
-        <h2>Reglas</h2>
-        ${settings}
-      </div>
+      ${viewGamePicker()}
+      ${S.settings.game === 'impostor' ? `<div class="card"><h2>Reglas</h2>${settings}</div>` : ''}
+      ${S.settings.game === 'verdad' ? viewLevel() : ''}
+      ${S.settings.game !== 'impostor' ? viewSober() : ''}
       ${
         host
           ? `<button data-action="start" ${online < S.minPlayers ? 'disabled' : ''}>
@@ -226,6 +255,162 @@
       }
       <button class="ghost" data-action="leave">Salir de la sala</button>
     `;
+  }
+
+  function viewLevel() {
+    if (!isHost()) {
+      const l = S.levels.find((x) => x.id === S.settings.level);
+      return `<div class="card"><p style="margin:0">Nivel: <b>${esc(l.name)}</b></p></div>`;
+    }
+    return `<div class="card">
+      <label for="lvl">Nivel</label>
+      <select id="lvl" data-setting="level" style="margin:0">${S.levels
+        .map((l) => `<option value="${l.id}" ${S.settings.level === l.id ? 'selected' : ''}>${esc(l.name)}</option>`)
+        .join('')}</select>
+    </div>`;
+  }
+
+  // ---------- juegos para tomar ----------
+  let spinUntil = 0;
+  let spinSeen = 0;
+  let spinTimer = null;
+
+  function soberNote(id) {
+    const p = player(id);
+    return p && p.sober ? `<p class="center small muted" style="margin:8px 0 0">💧 ${esc(p.name)} no toma: cambia los tragos por un reto o agua</p>` : '';
+  }
+
+  function partyHeader() {
+    const g = S.games.find((x) => x.id === S.party.game);
+    return `<h2 class="center">${esc(g.name)}</h2>`;
+  }
+
+  function partyFooter() {
+    return `${isHost() ? `<button class="ghost" data-action="endParty">Terminar juego</button>` : ''}
+      <div class="card" style="margin-top:8px">${viewPlayers({ showScore: false })}</div>`;
+  }
+
+  function viewRuleta() {
+    const P = S.party;
+    const canSpin = isHost() || P.targetId === S.me;
+    const spinning = Date.now() < spinUntil;
+    let body;
+    if (spinning) {
+      body = `<div class="spinner" style="font-size:3rem">🎡</div><div class="big" id="wheelName">…</div>`;
+    } else if (!P.targetId) {
+      body = `<div class="emoji">🎡</div><div class="hint">${esc(nameOf(S.hostId))} gira primero</div>`;
+    } else {
+      body = `<div class="hint">Le tocó a</div>
+        <div class="big">${esc(nameOf(P.targetId))}${P.targetId === S.me ? ' (tú)' : ''}</div>
+        <div style="font-size:1.25rem;font-weight:700;margin-top:10px">${esc(P.text)}</div>
+        ${soberNote(P.targetId)}`;
+    }
+    return `
+      ${partyHeader()}
+      <div class="secret shown" style="touch-action:auto">${body}</div>
+      ${canSpin ? `<button data-action="spin" ${spinning ? 'disabled' : ''}>Girar 🎡</button>` : `<p class="center muted">Gira ${esc(nameOf(P.targetId))} o el anfitrión</p>`}
+      ${partyFooter()}`;
+  }
+
+  function viewYoNunca() {
+    const P = S.party;
+    let body;
+    if (!P.revealed) {
+      body = `
+        <div class="row">
+          <button class="${P.myAnswer === true ? '' : 'secondary'}" data-action="answer" data-id="yes">Yo sí 🍺</button>
+          <button class="${P.myAnswer === false ? '' : 'secondary'}" data-action="answer" data-id="no">Yo no 😇</button>
+        </div>
+        <p class="center muted">${P.answeredCount}/${P.onlineCount} respondieron · nadie ve tu respuesta hasta el final</p>
+        ${isHost() ? `<button class="secondary" data-action="reveal">Revelar ya</button>` : ''}`;
+    } else {
+      const yes = P.yes.map((id) => `${esc(nameOf(id))}${player(id) && player(id).sober ? ' 💧' : ''}`);
+      body = `
+        <div class="card center">
+          ${
+            yes.length
+              ? `<div class="muted">Toman 🍺</div><div style="font-size:1.5rem;font-weight:900;margin-top:6px">${yes.join(', ')}</div>`
+              : `<div style="font-size:1.4rem;font-weight:800">Nadie. Puro santito 😇</div>`
+          }
+        </div>
+        ${isHost() ? `<button data-action="partyNext">Siguiente ➡️</button>` : `<p class="center muted">${esc(nameOf(S.hostId))} pasa a la siguiente</p>`}`;
+    }
+    return `
+      ${partyHeader()}
+      <div class="secret shown" style="min-height:180px;touch-action:auto"><div class="big" style="font-size:1.6rem">${esc(P.text)}</div></div>
+      ${body}
+      ${partyFooter()}`;
+  }
+
+  function viewVerdad() {
+    const P = S.party;
+    const mine = P.targetId === S.me;
+    const canMark = isHost() || mine;
+    const level = S.levels.find((x) => x.id === S.settings.level);
+    let body;
+    if (!P.choice) {
+      body = mine
+        ? `<div class="hint">Te toca 🫵</div><div class="big">¿Verdad o reto?</div>`
+        : `<div class="hint">Le toca a</div><div class="big">${esc(nameOf(P.targetId))}</div><div class="hint">está eligiendo…</div>`;
+    } else {
+      body = `<div class="hint">${esc(nameOf(P.targetId))} · ${P.choice === 'reto' ? '🎯 Reto' : '🗣️ Verdad'}</div>
+        <div class="big" style="font-size:1.5rem">${esc(P.text)}</div>`;
+    }
+    let buttons = '';
+    if (!P.choice && mine) {
+      buttons = `<div class="row">
+        <button data-action="choose" data-id="verdad">🗣️ Verdad</button>
+        <button data-action="choose" data-id="reto">🎯 Reto</button>
+      </div>`;
+    } else if (P.choice && !P.result && canMark) {
+      buttons = `<div class="row">
+        <button data-action="mark" data-id="cumplio">Cumplió ✅</button>
+        <button class="secondary" data-action="mark" data-id="tomo">Mejor toma 🍺</button>
+      </div>`;
+    } else if (P.result) {
+      buttons = `<div class="card center" style="font-size:1.2rem;font-weight:800">${
+        P.result === 'cumplio' ? '✅ Cumplió, ¡bien ahí!' : `🍺 ${esc(nameOf(P.targetId))} prefirió tomar, cobarde`
+      }${P.result === 'tomo' ? soberNote(P.targetId) : ''}</div>
+      ${canMark ? `<button data-action="partyNext">Siguiente ➡️</button>` : ''}`;
+    } else if (P.choice && !canMark) {
+      buttons = `<p class="center muted">Si no cumple, toma 🍺</p>`;
+    }
+    return `
+      ${partyHeader()}
+      <p class="center muted small" style="margin-top:-6px">Nivel ${esc(level.name)}</p>
+      <div class="secret shown" style="touch-action:auto">${body}</div>
+      ${buttons}
+      ${partyFooter()}`;
+  }
+
+  function viewParty() {
+    return { ruleta: viewRuleta, yonunca: viewYoNunca, verdad: viewVerdad }[S.party.game]();
+  }
+
+  // animación de la ruleta: cambia nombres rápido y luego muestra el resultado
+  function maybeSpin() {
+    if (!S || S.phase !== 'party' || S.party.game !== 'ruleta') return;
+    const n = S.party.n;
+    if (n > 1 && n !== spinSeen) {
+      const first = spinSeen === 0;
+      spinSeen = n;
+      if (first) return; // al entrar o reconectar no animar
+      spinUntil = Date.now() + 2200;
+      clearInterval(spinTimer);
+      const names = S.players.filter((p) => p.online).map((p) => p.name);
+      let i = 0;
+      spinTimer = setInterval(() => {
+        const el = document.getElementById('wheelName');
+        if (el) el.textContent = names[i++ % names.length];
+        if (Date.now() >= spinUntil) {
+          clearInterval(spinTimer);
+          if (navigator.vibrate) navigator.vibrate(120);
+          render();
+        }
+      }, 90);
+    } else if (n === 1) {
+      spinSeen = 1;
+    }
   }
 
   function viewSecret(compact = false) {
@@ -466,6 +651,7 @@
 
     let html;
     if (!S) html = viewHome();
+    else if (S.phase === 'party') html = viewParty();
     else if (S.round && S.phase !== 'lobby' && !me().inRound) html = viewSpectator();
     else {
       html = {
@@ -590,6 +776,14 @@
     skipGuess: () => emit('skipGuess'),
     acceptGuess: () => emit('acceptGuess'),
     lobby: () => (S.phase === 'result' || confirmAction('¿Cancelar la partida?')) && emit('lobby'),
+    setGame: (id) => emit('settings', { game: id }),
+    spin: () => emit('party', { action: 'spin' }),
+    answer: (id) => emit('party', { action: 'answer', yes: id === 'yes' }),
+    reveal: () => emit('party', { action: 'reveal' }),
+    partyNext: () => emit('party', { action: 'next' }),
+    choose: (id) => emit('party', { action: 'choose', choice: id }),
+    mark: (id) => emit('party', { action: 'result', result: id }),
+    endParty: () => emit('lobby'),
     resetScores: () => confirmAction('¿Poner todos los puntos en 0?') && emit('resetScores'),
   };
 
@@ -612,6 +806,7 @@
   });
 
   $app.addEventListener('change', (e) => {
+    if (e.target.dataset.sober) return emit('sober', { sober: e.target.checked });
     const el = e.target.closest('[data-setting]');
     if (!el) return;
     const key = el.dataset.setting;
@@ -645,6 +840,8 @@
 
   socket.on('state', (state) => {
     S = state;
+    if (S.phase !== 'party') spinSeen = 0;
+    maybeSpin();
     render();
   });
 

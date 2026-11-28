@@ -279,3 +279,89 @@ test('si se va un inocente y quedan 1 contra 1, gana el impostor', () => {
   assert.strictEqual(room.phase, 'result');
   assert.strictEqual(room.round.outcome, 'survived');
 });
+
+// ---------- juegos para tomar ----------
+function partySetup(game, n = 3) {
+  const s = setup(n);
+  s.room.updateSettings(s.host, { game });
+  s.room.startRound(s.host);
+  return s;
+}
+
+test('ruleta: gira el anfitrión o al que le tocó, nunca repite al mismo seguido', () => {
+  const { room, host, ids } = partySetup('ruleta', 4);
+  assert.strictEqual(room.phase, 'party');
+  room.partyAction(host, 'spin');
+  let prev = room.party.targetId;
+  assert.ok(ids.includes(prev) && room.party.text && !room.party.text.includes('{otro}'));
+  for (let i = 0; i < 30; i++) {
+    const other = ids.find((x) => x !== host && x !== room.party.targetId);
+    assert.throws(() => room.partyAction(other, 'spin'), /anfitrión/);
+    room.partyAction(room.party.targetId, 'spin');
+    assert.notStrictEqual(room.party.targetId, prev);
+    prev = room.party.targetId;
+  }
+});
+
+test('yo nunca: se revela cuando todos responden y muestra quiénes', () => {
+  const { room, host, ids } = partySetup('yonunca', 3);
+  room.partyAction(ids[0], 'answer', { yes: true });
+  room.partyAction(ids[1], 'answer', { yes: false });
+  assert.strictEqual(room.viewFor(ids[2]).party.yes, null);
+  room.partyAction(ids[2], 'answer', { yes: true });
+  const v = room.viewFor(ids[1]).party;
+  assert.ok(v.revealed);
+  assert.deepStrictEqual(v.yes.sort(), [ids[0], ids[2]].sort());
+  const first = room.party.text;
+  room.partyAction(host, 'next');
+  assert.notStrictEqual(room.party.text, first);
+  assert.strictEqual(room.viewFor(host).party.myAnswer, null);
+});
+
+test('yo nunca: un desconectado no traba la revelación', () => {
+  const { room, ids } = partySetup('yonunca', 3);
+  room.disconnect(ids[2]);
+  room.partyAction(ids[0], 'answer', { yes: true });
+  room.partyAction(ids[1], 'answer', { yes: true });
+  assert.ok(room.party.revealed);
+});
+
+test('verdad o shot: turnos para todos antes de repetir', () => {
+  const { room, host, ids } = partySetup('verdad', 4);
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    const t = room.party.targetId;
+    seen.push(t);
+    const other = ids.find((x) => x !== t);
+    assert.throws(() => room.partyAction(other, 'choose', { choice: 'verdad' }), /turno/);
+    room.partyAction(t, 'choose', { choice: i % 2 ? 'reto' : 'verdad' });
+    assert.ok(room.party.text);
+    room.partyAction(host, 'result', { result: 'tomo' });
+    room.partyAction(t, 'next');
+  }
+  assert.strictEqual(new Set(seen).size, 4);
+});
+
+test('verdad o shot: si se va el del turno pasa al siguiente', () => {
+  const { room, host } = partySetup('verdad', 4);
+  let t = room.party.targetId;
+  if (t === host) { room.partyAction(host, 'choose', { choice: 'verdad' }); room.partyAction(host, 'next'); t = room.party.targetId; }
+  room.kick(host, t);
+  assert.ok(room.party.targetId && room.party.targetId !== t);
+});
+
+test('juegos para tomar: volver al lobby y cambiar de juego', () => {
+  const { room, host } = partySetup('ruleta', 2);
+  assert.throws(() => room.updateSettings(host, { game: 'impostor' }), /lobby/);
+  room.backToLobby(host);
+  assert.strictEqual(room.phase, 'lobby');
+  assert.strictEqual(room.notice, null);
+  room.updateSettings(host, { game: 'impostor' });
+  assert.throws(() => room.startRound(host), /al menos 3/);
+});
+
+test('no tomo', () => {
+  const { room, ids } = setup(3);
+  room.setSober(ids[1], true);
+  assert.strictEqual(room.viewFor(ids[0]).players[1].sober, true);
+});

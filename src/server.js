@@ -138,6 +138,8 @@ io.on('connection', (socket) => {
   handle('acceptGuess', act((room, id) => room.acceptGuess(id)));
   handle('lobby', act((room, id) => room.backToLobby(id)));
   handle('resetScores', act((room, id) => room.resetScores(id)));
+  handle('party', ({ action, ...payload }) => act((room, id) => room.partyAction(id, action, payload))());
+  handle('sober', ({ sober }) => act((room, id) => room.setSober(id, sober))());
 
   socket.on('disconnect', () => {
     const { code, playerId } = socket.data || {};

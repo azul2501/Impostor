@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const party = require('./party');
 const { CATEGORIES, categoryList, mixList, resolveCategory, isValidChoice, pickWord } = require('./words');
 
 const MIN_PLAYERS = 3;
@@ -67,8 +68,8 @@ class Room {
     this.timers = timers;
     this.players = new Map(); // id -> player
     this.hostId = null;
-    this.phase = 'lobby'; // lobby | reveal | clues | voting | eliminated | guess | result
-    this.settings = { category: 'patas', impostors: 1, hint: true, revealRole: true, lastChance: true };
+    this.phase = 'lobby'; // lobby | party | reveal | clues | voting | eliminated | guess | result
+    this.settings = { game: 'impostor', level: 'suave', category: 'patas', impostors: 1, hint: true, revealRole: true, lastChance: true };
     this.round = null;
     this.roundNumber = 0;
     this.usedWords = new Set();
@@ -98,6 +99,7 @@ class Room {
       online: true,
       score: 0,
       inRound: false,
+      sober: false, // 'no tomo'
       joinedAt: Date.now(),
     });
     if (!this.hostId) this.hostId = id;
@@ -126,7 +128,8 @@ class Room {
     p.online = false;
     p.socketId = null;
     if (id === this.hostId) this.startHostTimer();
-    this.checkProgress();
+    if (this.phase === 'party') party.checkProgress(this);
+    else this.checkProgress();
   }
 
   hostOnline() {
@@ -178,6 +181,11 @@ class Room {
       if (!this.players.has(this.hostId)) this.hostId = this.players.size ? [...this.players.keys()][0] : null;
     }
 
+    if (this.phase === 'party') {
+      party.onRemove(this, id);
+      this.touch();
+      return;
+    }
     const r = this.round;
     if (r && p.inRound && this.phase !== 'lobby' && this.phase !== 'result') {
       if (r.impostorIds.includes(id) && r.alive.has(id)) {
@@ -217,7 +225,7 @@ class Room {
   // ---------- configuración ----------
   updateSettings(byId, s = {}) {
     this.requireHost(byId);
-    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Espera que termine la partida');
+    if (this.phase !== 'lobby' && this.phase !== 'result') fail('Vuelve al lobby para cambiar esto');
     if (s.category !== undefined) {
       if (!isValidChoice(s.category)) fail('Categoría no existe');
       this.settings.category = s.category;
@@ -226,6 +234,14 @@ class Room {
       const n = parseInt(s.impostors, 10);
       if (!(n >= 1 && n <= 3)) fail('Impostores: entre 1 y 3');
       this.settings.impostors = n;
+    }
+    if (s.game !== undefined) {
+      if (!party.GAMES[s.game]) fail('Juego no existe');
+      this.settings.game = s.game;
+    }
+    if (s.level !== undefined) {
+      if (!party.LEVELS[s.level]) fail('Nivel no existe');
+      this.settings.level = s.level;
     }
     for (const k of ['hint', 'revealRole', 'lastChance']) if (s[k] !== undefined) this.settings[k] = !!s[k];
     this.touch();
@@ -267,7 +283,18 @@ class Room {
     if (this.phase === 'result') this.applyDelta();
 
     const online = [...this.players.values()].filter((p) => p.online);
-    if (online.length < MIN_PLAYERS) fail(`Se necesitan al menos ${MIN_PLAYERS} jugadores conectados`);
+    const min = party.GAMES[this.settings.game].min;
+    if (online.length < min) fail(`Se necesitan al menos ${min} jugadores conectados`);
+
+    if (this.settings.game !== 'impostor') {
+      this.round = null;
+      for (const p of this.players.values()) p.inRound = false;
+      this.phase = 'party';
+      this.notice = null;
+      party.start(this, this.settings.game);
+      this.touch();
+      return;
+    }
 
     const numImpostors = Math.min(this.settings.impostors, this.maxImpostorsFor(online.length));
     const categoryId = resolveCategory(this.settings.category);
@@ -454,10 +481,26 @@ class Room {
   backToLobby(byId) {
     this.requireHost(byId);
     if (this.phase === 'result') this.applyDelta();
-    else if (this.phase !== 'lobby') this.notice = 'El anfitrión canceló la partida.';
+    else if (this.phase !== 'lobby' && this.phase !== 'party') this.notice = 'El anfitrión canceló la partida.';
     this.phase = 'lobby';
+    this.party = null;
     this.round = null;
     for (const p of this.players.values()) p.inRound = false;
+  }
+
+  partyAction(id, act, payload) {
+    this.getPlayer(id);
+    try {
+      party.action(this, id, act, payload);
+    } catch (e) {
+      if (e instanceof party.PartyError) fail(e.message);
+      throw e;
+    }
+    this.touch();
+  }
+
+  setSober(id, sober) {
+    this.getPlayer(id).sober = !!sober;
   }
 
   resetScores(byId) {
@@ -480,6 +523,7 @@ class Room {
         online: p.online,
         score: p.score,
         inRound: p.inRound,
+        sober: p.sober,
         alive: this.isAlive(p.id),
         ready: !!(r && r.ready.has(p.id)),
         voted: !!(r && r.votes[p.id]),
@@ -531,9 +575,12 @@ class Room {
       players,
       settings: this.settings,
       maxImpostors: this.maxImpostorsFor(players.filter((p) => p.online).length),
-      minPlayers: MIN_PLAYERS,
+      minPlayers: party.GAMES[this.settings.game].min,
       categories: categoryList(),
       mixes: mixList(),
+      games: Object.entries(party.GAMES).map(([id, g]) => ({ id, name: g.name, min: g.min })),
+      levels: Object.entries(party.LEVELS).map(([id, name]) => ({ id, name })),
+      party: this.phase === 'party' ? party.view(this, id) : null,
       secret,
       round,
       notice: this.notice,

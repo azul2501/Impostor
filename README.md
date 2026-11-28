@@ -1,6 +1,17 @@
 # 🕵️ El Impostor — ¿Quién es el pendejo?
 
-Juego de fiesta para jugar con los patas, cada uno desde su celular. 100% gratis, sin API keys.
+Sala de juegos para los patas, cada uno desde su celular. 100% gratis, sin API keys.
+
+En el lobby el anfitrión elige el juego:
+
+- **🕵️ El Impostor** (mín. 3)
+- **🎡 Ruleta chupística** (mín. 2): gira y al que le toca le sale un castigo. Gira el anfitrión o al que le tocó.
+- **🙊 Yo nunca nunca** (mín. 2): los que sí lo hicieron aprietan "Yo sí" y toman. Se revela quiénes fueron.
+- **🔥 Verdad o shot** (mín. 2): por turnos, verdad o reto. Si no cumples, tomas. Niveles suave y picante.
+
+Cada jugador puede marcar **💧 Yo no tomo** y cambia los tragos por retos o agua.
+
+Los textos de los juegos para tomar están en `src/party-content.js`.
 
 ## Cómo se juega
 
