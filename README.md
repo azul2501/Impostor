@@ -1,0 +1,57 @@
+# 🕵️ El Impostor — ¿Quién es el pendejo?
+
+Juego de fiesta para jugar con los patas, cada uno desde su celular. 100% gratis, sin API keys.
+
+## Cómo se juega
+
+1. Uno crea la sala y comparte el código (o el link).
+2. Todos entran con su apodo (mínimo 3).
+3. A cada uno le llega una palabra secreta... menos al impostor.
+4. Por turnos, cada uno dice **una palabra** relacionada en voz alta.
+5. Votan en el celular quién es el pendejo.
+6. Si agarran al impostor, este tiene una última chance: si adivina la palabra, igual gana.
+
+**Puntos:** si agarran al impostor, +1 a cada uno que votó bien. Si gana el impostor, +2 (o +3 si lo agarraron y adivinó).
+
+## Correr en tu compu
+
+```bash
+npm install
+npm start        # http://localhost:3000
+npm test         # pruebas de la lógica del juego
+```
+
+Para probar con celulares en tu misma red WiFi, entra desde el celular a `http://IP-DE-TU-PC:3000`.
+
+## Subir a Render (gratis)
+
+1. En [render.com](https://render.com) → **New → Web Service** → conecta este repo.
+2. Configura:
+   - **Runtime:** Node
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Instance Type:** Free
+3. Deploy. Te da un link tipo `https://el-impostor.onrender.com`.
+
+**Para que no se duerma:** en el plan gratis Render apaga el servidor tras ~15 min sin uso (el primero en entrar espera ~30–50 s). Si quieres evitarlo, crea un monitor gratis en [UptimeRobot](https://uptimerobot.com) que haga ping a `https://TU-APP.onrender.com/health` cada 5 minutos.
+
+## Agregar palabras
+
+Edita `src/words.js`. Cada categoría tiene un `name` y una lista de `words`. Puedes crear categorías nuevas (ej. chistes internos del grupo) copiando una existente.
+
+## Estructura
+
+```
+src/server.js   servidor Express + Socket.io (salas en memoria)
+src/game.js     reglas del juego (rondas, votos, puntos, reconexión)
+src/words.js    palabras por categoría
+public/         la app que se abre en el celular
+test/           pruebas
+```
+
+## Detalles
+
+- **Reconexión:** si alguien bloquea el celular o se le va la señal, vuelve a su lugar solo (se guarda en el navegador).
+- **Anfitrión:** si se desconecta más de 20 s, el mando pasa al siguiente. También puede pasarlo a mano (👑) o botar gente (✕).
+- **Pantalla:** mientras juegas, la app intenta que el celular no se bloquee.
+- Si alguien entra a mitad de ronda, mira y juega desde la siguiente.
