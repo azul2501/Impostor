@@ -116,22 +116,47 @@
   });
 
   // ---------- pantallas ----------
+  // lista de juegos para la pantalla de inicio (antes de entrar a una sala)
+  const HOME_GAMES = [
+    { id: 'impostor', emoji: '🕵️', name: 'El Impostor', min: 3, desc: 'Todos tienen la palabra menos uno. Boten al pendejo.' },
+    { id: 'ruleta', emoji: '🎡', name: 'Ruleta chupística', min: 2, desc: 'Gira y al que le toca, castigo.' },
+    { id: 'yonunca', emoji: '🙊', name: 'Yo nunca nunca', min: 2, desc: 'Los que sí lo hicieron, toman.' },
+    { id: 'verdad', emoji: '🔥', name: 'Verdad o shot', min: 2, desc: 'Verdad o reto. Si no cumples, tomas.' },
+    { id: 'masprobable', emoji: '🫵', name: '¿Quién es más probable?', min: 3, desc: 'Votan por un pata. El más votado toma.' },
+    { id: 'mayormenor', emoji: '🃏', name: 'Mayor o menor', min: 2, desc: 'Adivina la carta o te tomas el pozo.' },
+  ];
+
   function viewHome() {
     const params = new URLSearchParams(location.search);
     const code = (params.get('sala') || '').toUpperCase();
+    const joinBox = `
+      <div class="card">
+        <h2>¿Ya tienen sala?</h2>
+        <input id="code" class="code" maxlength="4" placeholder="ABCD" value="${esc(code)}" autocomplete="off" />
+        <button data-action="join">Entrar a la sala</button>
+      </div>`;
     return `
-      <div class="center" style="font-size:3.5rem;margin-top:16px">🕵️</div>
+      <div class="center" style="font-size:3rem;margin-top:8px">🕵️🍻</div>
       <h1 class="center">El Impostor</h1>
       <p class="tagline center">¿Quién es el pendejo?</p>
       <div class="card">
         <label for="name">Tu apodo</label>
-        <input id="name" maxlength="16" placeholder="Ej. Perra" value="${esc(getName())}" autocomplete="off" />
-        <label for="code">Código de sala</label>
-        <input id="code" class="code" maxlength="4" placeholder="ABCD" value="${esc(code)}" autocomplete="off" />
-        <button data-action="join">Entrar a la sala</button>
-        <button class="secondary" data-action="create">Crear sala nueva</button>
+        <input id="name" maxlength="16" placeholder="Ej. Perra" value="${esc(getName())}" autocomplete="off" style="margin:0" />
       </div>
-      <p class="muted small center">Mínimo 3 jugadores. Cada uno entra desde su celular.</p>
+      ${code ? joinBox : ''}
+      <h2 style="margin-top:6px">${code ? 'O crea una sala nueva' : 'Elige un juego y crea la sala'}</h2>
+      <div class="home-games">
+        ${HOME_GAMES.map(
+          (g) => `<button class="game-card" data-action="create" data-id="${g.id}">
+            <span class="ge">${g.emoji}</span>
+            <span class="gt">${esc(g.name)}</span>
+            <span class="gd">${esc(g.desc)}</span>
+            <span class="gm">mín. ${g.min}</span>
+          </button>`
+        ).join('')}
+      </div>
+      <p class="muted small center">Puedes cambiar de juego cuando quieras dentro de la sala.</p>
+      ${code ? '' : joinBox}
     `;
   }
 
@@ -834,9 +859,9 @@
   }
 
   const actions = {
-    async create() {
+    async create(game) {
       const name = readName();
-      if (name) await enterRoom('create', { name });
+      if (name) await enterRoom('create', { name, game });
     },
     async join() {
       const name = readName();

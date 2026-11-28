@@ -79,9 +79,10 @@ io.on('connection', (socket) => {
     broadcast(room);
   };
 
-  handle('create', ({ name }) => {
+  handle('create', ({ name, game }) => {
     const room = createRoom();
     const playerId = room.addPlayer(name, socket.id);
+    if (game) room.updateSettings(playerId, { game });
     socket.data = { code: room.code, playerId };
     broadcast(room);
     return { code: room.code, playerId };

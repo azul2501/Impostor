@@ -195,3 +195,15 @@ button.mini { width: auto; padding: 6px 10px; font-size: 0.8rem; margin: 0; bord
   font-size: 3rem; font-weight: 900; min-width: 110px; box-shadow: 0 6px 20px #0006; margin-top: 6px;
 }
 .pcard.small { font-size: 1.3rem; padding: 6px 10px; min-width: 0; border-radius: 8px; margin: 0; }
+
+.home-games { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.game-card {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 4px;
+  background: var(--card); color: var(--text); margin: 0; padding: 14px 12px; min-height: 150px;
+  border: 2px solid transparent;
+}
+.game-card:active { border-color: var(--accent); }
+.game-card .ge { font-size: 2rem; }
+.game-card .gt { font-weight: 800; font-size: 1rem; line-height: 1.15; }
+.game-card .gd { font-weight: 400; font-size: 0.8rem; color: var(--muted); line-height: 1.25; flex: 1; }
+.game-card .gm { font-weight: 600; font-size: 0.7rem; color: var(--accent2); }
